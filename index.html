@@ -1,0 +1,1644 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Gameca</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root{
+    --forest:#9B111E; --parchment:#FBF3DD; --sun:#F4B942; --coral:#E8604C;
+    --sky:#8ECDDD; --ink:#2B2418;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{font-family:'Nunito',sans-serif;color:var(--ink);background:var(--forest);display:flex;justify-content:center;}
+  #app{width:100%;max-width:480px;min-height:100vh;background:var(--parchment);display:flex;flex-direction:column;position:relative;}
+  header{background:var(--forest);color:var(--parchment);padding:16px 18px 12px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  header h1{font-family:'Baloo 2',sans-serif;font-weight:800;font-size:1.4rem;margin:0;}
+  header .sub{font-size:.72rem;opacity:.8;font-weight:600;}
+  header .logout{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:14px;padding:5px 10px;font-size:.7rem;font-weight:700;cursor:pointer;}
+  main{flex:1;overflow-y:auto;padding:18px 16px 90px;}
+  .screen{display:none;} .screen.active{display:block;}
+  h2.sectionTitle{font-family:'Baloo 2',sans-serif;font-size:1.15rem;margin:0 0 12px;}
+  .muted{color:#6b6450;font-weight:600;font-size:.85rem;}
+
+  /* ---------- Auth ---------- */
+  #authScreen{text-align:center;padding-top:30px;}
+  #authScreen .big{font-size:2.6rem;}
+  .authField{width:100%;max-width:280px;padding:12px 14px;border-radius:14px;border:2px solid var(--forest);font-size:1rem;font-family:'Nunito',sans-serif;margin-bottom:10px;}
+  .primaryBtn{background:var(--sun);border:none;border-radius:20px;padding:12px 26px;font-family:'Baloo 2',sans-serif;font-weight:700;font-size:1rem;cursor:pointer;}
+  .linkBtn{background:none;border:none;color:var(--forest);font-weight:700;text-decoration:underline;cursor:pointer;font-size:.85rem;}
+  #authError{color:var(--coral);font-weight:700;font-size:.85rem;min-height:20px;margin-top:8px;}
+  #setupScreen{padding:20px;text-align:center;}
+  #setupScreen code{background:#eee3c8;padding:2px 6px;border-radius:6px;}
+
+  /* ---------- Rarity frames (unchanged look) ---------- */
+  @keyframes frameShift{0%{background-position:0% 50%}100%{background-position:300% 50%}}
+  .frame{position:relative;border-radius:18px;padding:4px;}
+  .frame.rarity-common{background:#B8B0A0;}
+  .frame.rarity-uncommon{background:#4A9D5F;box-shadow:0 0 6px rgba(74,157,95,.5);}
+  .frame.rarity-rare{background:#3B7FC4;box-shadow:0 0 8px rgba(59,127,196,.55);}
+  .frame.rarity-sr{background:#9B59B6;box-shadow:0 0 10px rgba(155,89,182,.6);}
+  .frame.rarity-ur{background:linear-gradient(135deg,#F4B942,#E8604C);box-shadow:0 0 12px rgba(244,185,66,.7);}
+  .frame.rarity-epic{background:linear-gradient(120deg,#E8604C,#F4B942,#4A9D5F,#3B7FC4,#9B59B6,#E8604C);background-size:300% 300%;animation:frameShift 5s linear infinite;box-shadow:0 0 14px rgba(155,89,182,.5);}
+  .frame.rarity-limited{background:linear-gradient(120deg,#fff,#ffd6f5,#d6f0ff,#fff8d6,#fff);background-size:300% 300%;animation:frameShift 3.5s linear infinite;box-shadow:0 0 16px rgba(255,255,255,.9);}
+  .frame.rarity-event{background:linear-gradient(120deg,#161616,#F4B942,#161616,#F4B942);background-size:300% 300%;animation:frameShift 2.5s linear infinite;box-shadow:0 0 18px rgba(244,185,66,.9);}
+  .rbadge{position:absolute;top:-8px;left:8px;background:var(--forest);color:#fff;font-size:.6rem;font-weight:800;padding:2px 8px;border-radius:10px;z-index:2;}
+
+  /* ---------- Card book ---------- */
+  #cardGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;}
+  .card{background:#fff;border-radius:15px;padding:14px 10px 12px;text-align:center;border:none;font-family:'Nunito',sans-serif;width:100%;}
+  .card.locked{background:repeating-linear-gradient(135deg,#e9e2d0,#e9e2d0 6px,#e2dac6 6px,#e2dac6 12px);color:#8a8270;}
+  .frame.dimmed{opacity:.6;}
+  .card canvas{image-rendering:pixelated;width:72px;height:48px;}
+  .card .word{font-family:'Baloo 2',sans-serif;font-weight:700;font-size:1rem;margin-top:6px;display:block;}
+  .card .article{font-size:.75rem;font-weight:800;text-transform:uppercase;color:var(--forest);}
+  .card.locked .article{color:#8a8270;}
+  .lockmark{font-size:1.8rem;display:block;margin-bottom:2px;}
+  #deckHeader{text-align:center;margin-bottom:14px;}
+  #deckHeader .deckTitle{font-family:'Baloo 2',sans-serif;font-weight:800;font-size:1.1rem;}
+
+  /* ---------- popup ---------- */
+  #overlay{position:fixed;inset:0;background:rgba(43,36,24,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:20px;}
+  #overlay.active{display:flex;}
+  #popup{background:#fff;border-radius:20px;padding:22px 20px 20px;text-align:center;max-width:300px;width:100%;}
+  #popupCanvas{image-rendering:pixelated;width:120px;height:auto;}
+  #popupWord{font-family:'Baloo 2',sans-serif;font-weight:800;font-size:1.4rem;margin:8px 0 2px;}
+  #popupSub{color:#6b6450;font-weight:700;}
+  #popupRarity{font-weight:800;font-size:.8rem;text-transform:uppercase;margin-bottom:14px;color:var(--forest);}
+  .hearBtn{background:var(--forest);color:#fff;border:none;border-radius:20px;padding:8px 18px;font-weight:700;font-size:.85rem;cursor:pointer;}
+  .closeBtn{display:block;margin:16px auto 0;background:none;border:none;color:#8a8270;font-weight:700;text-decoration:underline;cursor:pointer;}
+
+  /* ---------- Catch screen ---------- */
+  #catchScreen{text-align:center;padding-top:10px;}
+  #catchFrame{max-width:220px;margin:0 auto 16px;}
+  #catchCanvasWrap{background:var(--sky);border-radius:15px;padding:26px 0 16px;}
+  #catchCanvas{image-rendering:pixelated;width:180px;height:auto;}
+  .catchTitle{font-family:'Baloo 2',sans-serif;font-weight:800;font-size:1.5rem;margin:6px 0 2px;color:#3f7a2a;}
+  .catchWord{font-family:'Baloo 2',sans-serif;font-size:1.6rem;font-weight:800;margin:2px 0 0;}
+  .catchSub{font-weight:700;color:#6b6450;margin-top:2px;}
+  .catchRarity{font-weight:800;text-transform:uppercase;font-size:.85rem;margin-top:4px;}
+  .catchPoints{font-weight:800;color:var(--forest);margin-top:6px;}
+  .catchBtn{background:var(--sun);border:none;border-radius:20px;padding:12px 24px;font-family:'Baloo 2',sans-serif;font-weight:700;font-size:1rem;cursor:pointer;margin:18px 6px 0;}
+  .catchBtn.secondary{background:transparent;border:2px solid var(--forest);color:var(--forest);}
+
+  /* ---------- Zoo ---------- */
+  #zooCanvas{width:100%;height:auto;border-radius:18px;image-rendering:pixelated;display:block;}
+  #zooCount{text-align:center;font-weight:800;margin-top:10px;color:var(--forest);}
+
+  /* ---------- Leaderboard ---------- */
+  #boardStatus{text-align:center;font-weight:700;color:#6b6450;margin-top:20px;line-height:1.5;}
+  #boardList{list-style:none;margin:0;padding:0;}
+  #boardList li{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:10px 14px;margin-bottom:8px;font-weight:700;}
+  #boardList li.me{border:2px solid var(--sun);}
+  .rank{font-family:'Baloo 2',sans-serif;font-weight:800;width:26px;text-align:center;color:var(--forest);}
+  .bname{flex:1;} .bscore{color:var(--forest);font-family:'Baloo 2',sans-serif;font-weight:800;}
+
+  /* ---------- Deck list cards (My Decks / Community) ---------- */
+  .deckCard{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;}
+  .deckCard .dtitle{font-family:'Baloo 2',sans-serif;font-weight:700;font-size:1.05rem;}
+  .deckCard .dmeta{font-size:.78rem;color:#6b6450;font-weight:700;margin:2px 0 10px;}
+  .rowBtns{display:flex;gap:6px;flex-wrap:wrap;}
+  .smallBtn{background:var(--forest);color:#fff;border:none;border-radius:12px;padding:7px 12px;font-size:.78rem;font-weight:700;cursor:pointer;}
+  .smallBtn.alt{background:var(--sun);color:var(--ink);}
+  .smallBtn.danger{background:var(--coral);}
+  .smallBtn.ghost{background:none;border:1px solid var(--forest);color:var(--forest);}
+  .fab{position:fixed;bottom:80px;right:calc(50% - 220px + 16px);max-width:480px;background:var(--sun);border:none;border-radius:26px;padding:12px 20px;font-family:'Baloo 2',sans-serif;font-weight:800;box-shadow:0 4px 10px rgba(0,0,0,.25);cursor:pointer;z-index:20;}
+
+  /* ---------- Deck editor ---------- */
+  #editorScreen{padding-top:4px;}
+  .editField{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #cfc6ac;font-family:'Nunito',sans-serif;margin-bottom:8px;}
+  .cardRow{background:#fff;border-radius:12px;padding:10px;margin-bottom:10px;display:grid;grid-template-columns:1fr 1fr;gap:6px;position:relative;}
+  .cardRow input,.cardRow select{padding:7px 8px;border-radius:8px;border:1px solid #cfc6ac;font-size:.82rem;grid-column:span 1;}
+  .cardRow .fullspan{grid-column:1/3;}
+  .cardRow .removeRow{position:absolute;top:6px;right:8px;background:none;border:none;color:var(--coral);font-weight:800;cursor:pointer;font-size:1rem;}
+  .checkRow{display:flex;align-items:center;gap:8px;margin:6px 0 14px;font-weight:700;}
+  .linkRow{display:flex;align-items:center;gap:8px;background:#fff;border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:.78rem;}
+  .linkRow input{flex:1;border:none;background:none;font-size:.75rem;}
+
+  /* ---------- Admin ---------- */
+  .userRow{display:flex;align-items:center;gap:8px;background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:8px;font-weight:700;font-size:.85rem;}
+  .userRow .uname{flex:1;}
+  .roleTag{font-size:.68rem;text-transform:uppercase;background:var(--forest);color:#fff;padding:2px 8px;border-radius:10px;}
+  .roleTag.pro{background:var(--sun);color:var(--ink);}
+
+  /* ---------- nav ---------- */
+  nav{position:absolute;bottom:0;left:0;right:0;display:flex;background:var(--forest);overflow-x:auto;}
+  nav button{flex:1;min-width:64px;background:none;border:none;color:#c8c2ab;font-family:'Baloo 2',sans-serif;font-weight:700;font-size:.72rem;padding:12px 2px 10px;cursor:pointer;white-space:nowrap;}
+  nav button.active{color:var(--sun);}
+  nav button.hidden{display:none;}
+  nav button{position:relative;}
+  .navDot{position:absolute;top:6px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--coral);display:none;}
+  nav button.hasUnread .navDot{display:block;}
+
+  /* ---------- Notices ---------- */
+  .noticeCard{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;}
+  .noticeCard .ntitle{font-family:'Baloo 2',sans-serif;font-weight:700;font-size:1.05rem;margin-bottom:4px;}
+  .noticeCard .nmeta{font-size:.72rem;color:#6b6450;font-weight:700;margin-bottom:8px;}
+  .noticeCard .nmessage{font-size:.9rem;line-height:1.5;white-space:pre-wrap;margin-bottom:8px;}
+  .noticeCard img{width:100%;border-radius:10px;display:block;margin-bottom:8px;}
+  .noticeCard video{width:100%;border-radius:10px;display:block;margin-bottom:8px;}
+  .noticeCard iframe{width:100%;aspect-ratio:16/9;border:none;border-radius:10px;display:block;margin-bottom:8px;}
+  #noticeEditorScreen textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #cfc6ac;font-family:'Nunito',sans-serif;margin-bottom:8px;min-height:90px;resize:vertical;}
+  /* ---------- Fight Mode ---------- */
+  .enemyCard{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;display:flex;gap:12px;align-items:center;}
+  .enemyCard canvas{image-rendering:pixelated;width:56px;height:38px;flex-shrink:0;}
+  .enemyInfo{flex:1;}
+  .enemyInfo .ename{font-family:'Baloo 2',sans-serif;font-weight:700;font-size:1rem;}
+  .enemyInfo .ehp{font-size:.78rem;color:#6b6450;font-weight:700;}
+  .powerNote{text-align:center;font-weight:700;color:var(--forest);margin-bottom:14px;font-size:.85rem;}
+  #cardSelectGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;}
+  .frame.selectable{cursor:pointer;}
+  .frame.selected{outline:3px solid var(--forest);outline-offset:2px;}
+  .cardPowerTag{font-size:.68rem;font-weight:800;color:var(--forest);margin-top:2px;}
+  #quizProgress{text-align:center;font-weight:800;color:#6b6450;font-size:.8rem;margin-bottom:6px;}
+  #quizQuestionText{font-family:'Baloo 2',sans-serif;font-weight:700;font-size:1.15rem;text-align:center;margin:10px 0 16px;}
+  #quizOptions{display:flex;flex-direction:column;gap:10px;}
+  .quizOptBtn{background:#fff;border:2px solid var(--forest);color:var(--forest);border-radius:14px;padding:12px;font-weight:700;font-size:.95rem;cursor:pointer;text-align:left;}
+  .quizOptBtn.correct{background:var(--sun);border-color:var(--sun);}
+  .quizOptBtn.wrong{background:var(--coral);border-color:var(--coral);color:#fff;}
+  #battleSceneScreen{text-align:center;padding-top:6px;}
+  #battleCanvas{width:100%;max-width:380px;border-radius:16px;image-rendering:pixelated;background:#2a2a3a;display:block;margin:0 auto 14px;}
+  #battleSceneCaption{font-family:'Baloo 2',sans-serif;font-weight:700;color:var(--forest);font-size:1rem;}
+  #battleResultScreen{text-align:center;padding-top:14px;}
+  #battleResultTitle{font-family:'Baloo 2',sans-serif;font-weight:800;font-size:1.6rem;margin:0 0 12px;}
+  #battleResultTitle.win{color:#3f7a2a;}
+  #battleResultTitle.lose{color:var(--coral);}
+  #resultCardFrame{max-width:150px;margin:0 auto 16px;}
+  #resultCardCanvas{image-rendering:pixelated;width:80px;height:auto;}
+  #resultCardRarityLabel{text-transform:uppercase;}
+  #battleBreakdown{font-weight:700;color:#6b6450;font-size:.85rem;line-height:1.6;margin-bottom:14px;}
+  #battleBonusNote{font-weight:800;color:var(--forest);margin-bottom:10px;}
+  .qRow{background:#fff;border-radius:12px;padding:10px;margin-bottom:10px;position:relative;}
+  .qRow input.qtext{width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cfc6ac;margin-bottom:8px;font-size:.85rem;}
+  .qRow .optGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;}
+  .qRow .optGrid input{padding:7px 8px;border-radius:8px;border:1px solid #cfc6ac;font-size:.8rem;}
+  .qRow select.correctSel{width:100%;padding:6px;border-radius:8px;border:1px solid #cfc6ac;font-size:.8rem;}
+  .qRow .removeRow{position:absolute;top:6px;right:8px;background:none;border:none;color:var(--coral);font-weight:800;cursor:pointer;font-size:1rem;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div><h1>🐾 Gameca</h1><div class="sub" id="headerSub">—</div></div>
+    <button class="logout" id="logoutBtn" style="display:none;">Log out</button>
+  </header>
+
+  <main>
+
+    <!-- ===== SETUP NEEDED (Firebase not configured yet) ===== -->
+    <section id="setupScreen" class="screen">
+      <h2 class="sectionTitle">One-time setup needed</h2>
+      <p class="muted">This version needs a free Firebase project for accounts + shared decks. Open the file and fill in <code>FIREBASE_CONFIG</code> near the top — the comment above it walks through every click.</p>
+    </section>
+
+    <!-- ===== AUTH ===== -->
+    <section id="authScreen" class="screen">
+      <div class="big">🧑‍🎓</div>
+      <h2 class="sectionTitle" id="authTitle">Log in</h2>
+      <div>
+        <input class="authField" id="authName" type="text" placeholder="Your name" style="display:none;">
+        <input class="authField" id="authEmail" type="email" placeholder="Email">
+        <input class="authField" id="authPass" type="password" placeholder="Password">
+      </div>
+      <button class="primaryBtn" id="authSubmit">Log In</button>
+      <div id="authError"></div>
+      <div style="margin-top:14px;">
+        <button class="linkBtn" id="authToggle">New here? Create an account</button>
+      </div>
+    </section>
+
+    <!-- ===== CATCH ===== -->
+    <section id="catchScreen" class="screen">
+      <div id="catchFrame" class="frame">
+        <div id="catchCanvasWrap"><canvas id="catchCanvas" width="1" height="1"></canvas></div>
+      </div>
+      <div class="catchTitle" id="catchTitle"></div>
+      <div class="catchWord" id="catchWord"></div>
+      <div class="catchSub" id="catchSub"></div>
+      <div class="catchRarity" id="catchRarity"></div>
+      <div class="catchPoints" id="catchPoints"></div>
+      <div>
+        <button class="catchBtn" id="catchGoZoo">See your Zoo</button>
+        <button class="catchBtn secondary" id="catchGoHome">Your Cards</button>
+      </div>
+    </section>
+
+    <!-- ===== CARD BOOK ===== -->
+    <section id="homeScreen" class="screen">
+      <div id="deckHeader"><div class="deckTitle" id="deckTitleLabel"></div><div class="muted" id="deckOwnerLabel"></div></div>
+      <div id="cardGrid"></div>
+    </section>
+
+    <!-- ===== ZOO ===== -->
+    <section id="zooScreen" class="screen">
+      <canvas id="zooCanvas" width="440" height="260"></canvas>
+      <div id="zooCount"></div>
+    </section>
+
+    <!-- ===== RANKING ===== -->
+    <section id="boardScreen" class="screen">
+      <h2 class="sectionTitle">🏆 Ranking</h2>
+      <div class="rowBtns" style="justify-content:center;margin-bottom:14px;">
+        <button class="smallBtn" id="rankTabCollection">🃏 Collection</button>
+        <button class="smallBtn ghost" id="rankTabFight">⚔️ Fight</button>
+      </div>
+      <div id="collectionRankView">
+        <ul id="boardList"></ul>
+        <div id="boardStatus"></div>
+      </div>
+      <div id="fightRankView" style="display:none;">
+        <ul id="fightBoardList"></ul>
+        <div id="fightBoardStatus"></div>
+      </div>
+    </section>
+
+    <!-- ===== COMMUNITY ===== -->
+    <section id="communityScreen" class="screen">
+      <h2 class="sectionTitle">Community Decks</h2>
+      <div id="communityList"></div>
+      <div id="communityStatus" class="muted"></div>
+    </section>
+
+    <!-- ===== MY DECKS (pro) ===== -->
+    <section id="myDecksScreen" class="screen">
+      <h2 class="sectionTitle">My Decks</h2>
+      <div id="myDecksList"></div>
+      <div id="myDecksStatus" class="muted"></div>
+      <button class="fab" id="newDeckBtn">+ New Deck</button>
+    </section>
+
+    <!-- ===== DECK EDITOR (pro) ===== -->
+    <section id="editorScreen" class="screen">
+      <h2 class="sectionTitle" id="editorTitleLabel">New Deck</h2>
+      <input class="editField" id="editDeckTitle" type="text" placeholder="Deck title (e.g. Farm Animals — Grammar)">
+      <label class="checkRow"><input type="checkbox" id="editDeckPublic"> Make visible on Community board</label>
+      <label class="checkRow" id="editOfficialRow" style="display:none;"><input type="checkbox" id="editDeckOfficial"> Mark as Official (counts toward the leaderboard)</label>
+      <div id="editorCards"></div>
+      <button class="smallBtn ghost" id="addCardRowBtn" style="margin-bottom:14px;">+ Add Card</button>
+      <div>
+        <button class="primaryBtn" id="saveDeckBtn">Save Deck</button>
+        <button class="linkBtn" id="cancelEditBtn">Cancel</button>
+      </div>
+    </section>
+
+    <!-- ===== LINKS VIEW (pro) ===== -->
+    <section id="linksScreen" class="screen">
+      <h2 class="sectionTitle">Trigger Links</h2>
+      <p class="muted">Paste each link into your card's "correct answer" button — this works in WebAR Studio, Genially, or any tool where you can set a link on a button or click action.</p>
+      <div id="linksList"></div>
+      <button class="linkBtn" id="backFromLinks">← Back to My Decks</button>
+    </section>
+
+    <!-- ===== ADMIN ===== -->
+    <section id="adminScreen" class="screen">
+      <h2 class="sectionTitle">Admin — manage accounts</h2>
+      <div id="adminList"></div>
+    </section>
+
+    <!-- ===== FIGHT MODE: enemy list ===== -->
+    <section id="fightScreen" class="screen">
+      <h2 class="sectionTitle">⚔️ Fight Mode</h2>
+      <div class="powerNote">Pick Practice or Trial on an enemy, then choose which card fights for you.</div>
+      <div id="enemyList"></div>
+      <div id="fightStatus" class="muted"></div>
+    </section>
+
+    <!-- ===== FIGHT MODE: choose your fighter card ===== -->
+    <section id="cardSelectScreen" class="screen">
+      <h2 class="sectionTitle" id="cardSelectTitle">Choose Your Card</h2>
+      <div class="muted" style="text-align:center;margin-bottom:12px;">Its rarity sets your base Power for this battle.</div>
+      <div id="cardSelectGrid"></div>
+      <div id="cardSelectStatus" class="muted" style="text-align:center;"></div>
+      <button class="primaryBtn" id="startBattleBtn" style="display:block;margin:0 auto;" disabled>⚔️ Start Battle</button>
+    </section>
+
+    <!-- ===== FIGHT MODE: pre-battle quiz ===== -->
+    <section id="battleQuizScreen" class="screen">
+      <h2 class="sectionTitle" id="battleQuizTitle">Battle Quiz</h2>
+      <div id="quizProgress"></div>
+      <div id="quizQuestionText"></div>
+      <div id="quizOptions"></div>
+    </section>
+
+    <!-- ===== FIGHT MODE: battle scene (animation only) ===== -->
+    <section id="battleSceneScreen" class="screen">
+      <canvas id="battleCanvas" width="320" height="180"></canvas>
+      <div id="battleSceneCaption">Battling...</div>
+    </section>
+
+    <!-- ===== FIGHT MODE: result screen ===== -->
+    <section id="battleResultScreen" class="screen">
+      <div id="battleResultTitle"></div>
+      <div id="resultCardFrame" class="frame">
+        <div class="card">
+          <canvas id="resultCardCanvas"></canvas>
+          <span class="word" id="resultCardWord"></span>
+          <span class="article" id="resultCardRarityLabel"></span>
+        </div>
+      </div>
+      <div id="battleBreakdown"></div>
+      <div id="battleBonusNote"></div>
+      <button class="catchBtn" id="battleDoneBtn">Back to Fight Mode</button>
+    </section>
+
+    <!-- ===== ADMIN: manage enemies ===== -->
+    <section id="enemiesScreen" class="screen">
+      <h2 class="sectionTitle">Manage Enemies</h2>
+      <div id="enemiesList"></div>
+      <button class="fab" id="newEnemyBtn">+ New Enemy</button>
+    </section>
+
+    <!-- ===== ADMIN: enemy editor ===== -->
+    <section id="enemyEditorScreen" class="screen">
+      <h2 class="sectionTitle" id="enemyEditorTitleLabel">New Enemy</h2>
+      <input class="editField" id="editEnemyName" type="text" placeholder="Enemy name (e.g. Grammar Goblin)">
+      <input class="editField" id="editEnemyHp" type="number" placeholder="HP (e.g. 6)" min="0" step="0.5">
+      <div class="cardRow" style="grid-template-columns:1fr 1fr;">
+        <select class="editField" id="editEnemyBody"><option value="mammal">mammal</option><option value="bird">bird</option><option value="fish">fish</option></select>
+        <input class="editField" id="editEnemyColor" type="color" value="#8a2be2">
+      </div>
+      <h2 class="sectionTitle" style="margin-top:14px;">Questions</h2>
+      <div id="enemyQuestions"></div>
+      <button class="smallBtn ghost" id="addQuestionRowBtn" style="margin-bottom:14px;">+ Add Question</button>
+      <div>
+        <button class="primaryBtn" id="saveEnemyBtn">Save Enemy</button>
+        <button class="linkBtn" id="cancelEnemyBtn">Cancel</button>
+      </div>
+    </section>
+
+    <!-- ===== NOTICES (everyone) ===== -->
+    <section id="noticesScreen" class="screen">
+      <h2 class="sectionTitle">📢 Notices</h2>
+      <div id="noticesList"></div>
+      <div id="noticesStatus" class="muted"></div>
+      <button class="fab hidden" id="newNoticeBtn">+ New Notice</button>
+    </section>
+
+    <!-- ===== NOTICES: admin editor ===== -->
+    <section id="noticeEditorScreen" class="screen">
+      <h2 class="sectionTitle">New Notice</h2>
+      <input class="editField" id="editNoticeTitle" type="text" placeholder="Title">
+      <textarea id="editNoticeMessage" placeholder="Message"></textarea>
+      <select class="editField" id="editNoticeMediaType">
+        <option value="none">No image or video</option>
+        <option value="image">Image (paste a direct image link)</option>
+        <option value="video">Video file (paste a direct .mp4 link)</option>
+        <option value="youtube">YouTube (paste the video link)</option>
+      </select>
+      <input class="editField" id="editNoticeMediaUrl" type="text" placeholder="Media link (leave blank if none)">
+      <div>
+        <button class="primaryBtn" id="saveNoticeBtn">Post Notice</button>
+        <button class="linkBtn" id="cancelNoticeBtn">Cancel</button>
+      </div>
+    </section>
+
+  </main>
+
+  <nav>
+    <button id="tabHome" class="active">🃏 Official</button>
+    <button id="tabNotices">📢 Notices<span class="navDot"></span></button>
+    <button id="tabZoo">🦁 Zoo</button>
+    <button id="tabFight">⚔️ Fight</button>
+    <button id="tabBoard">🏆 Ranking</button>
+    <button id="tabCommunity">🔎 Browse</button>
+    <button id="tabMyDecks" class="hidden">🛠 Manage Decks</button>
+    <button id="tabEnemies" class="hidden">🐲 Enemies</button>
+    <button id="tabAdmin" class="hidden">⚙️ Admin</button>
+  </nav>
+
+  <div id="overlay">
+    <div id="popup">
+      <canvas id="popupCanvas"></canvas>
+      <div id="popupWord"></div>
+      <div id="popupSub"></div>
+      <div id="popupRarity"></div>
+      <button class="hearBtn" id="popupHear">🔊 Hear it</button>
+      <button class="closeBtn" id="popupClose">Close</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ================================================================
+   1. FIREBASE SETUP  —  EDIT ME (required)
+   ================================================================
+   This app needs a free Firebase project to store accounts and
+   decks so everyone's data is shared properly. One-time setup:
+
+     1. Go to console.firebase.google.com → sign in → "Add project"
+        (name it anything, e.g. "gameca")
+     2. On the project's Overview page, click the </> icon to
+        register a Web App (name it anything, no need for hosting)
+     3. It shows a `firebaseConfig` object — copy it and paste it
+        over FIREBASE_CONFIG below
+     4. Left sidebar → Build → Authentication → Get Started →
+        "Sign-in method" tab → enable "Email/Password"
+     5. Left sidebar → Build → Firestore Database → Create Database
+        → Start in test mode → pick any region → Enable
+     6. Put your own email in ADMIN_EMAILS below — that account can
+        promote other students/teachers to "Pro"
+
+   Optional but recommended once things work: in Firestore →
+   Rules tab, paste the rules from the bottom of this comment block
+   and click Publish, so people can only edit their own data.
+   (Remember to also replace the email inside those rules.)
+
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{database}/documents {
+       match /users/{uid} {
+         allow read: if request.auth != null;
+         allow create: if request.auth != null && request.auth.uid == uid;
+         allow update: if request.auth != null &&
+           (request.auth.uid == uid || request.auth.token.email == "youremail@example.com");
+       }
+       match /decks/{deckId} {
+         allow read: if request.auth != null;
+         allow create: if request.auth != null;
+         allow update, delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+       }
+       match /progress/{progressId} {
+         allow read: if request.auth != null;
+         allow write: if request.auth != null && request.resource.data.uid == request.auth.uid;
+       }
+       match /enemies/{enemyId} {
+         allow read: if request.auth != null;
+         allow write: if request.auth != null && request.auth.token.email == "youremail@example.com";
+       }
+       match /battles/{battleId} {
+         allow read: if request.auth != null;
+         allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+       }
+       match /battleProgress/{progId} {
+         allow read: if request.auth != null;
+         allow write: if request.auth != null && request.resource.data.uid == request.auth.uid;
+       }
+       match /notices/{noticeId} {
+         allow read: if request.auth != null;
+         allow write: if request.auth != null && request.auth.token.email == "youremail@example.com";
+       }
+     }
+   }
+   ================================================================ */
+  const FIREBASE_CONFIG = {
+    apiKey: "PASTE_YOUR_API_KEY",
+    authDomain: "PASTE_YOUR_AUTH_DOMAIN",
+    projectId: "PASTE_YOUR_PROJECT_ID",
+    storageBucket: "PASTE_YOUR_STORAGE_BUCKET",
+    messagingSenderId: "PASTE_YOUR_SENDER_ID",
+    appId: "PASTE_YOUR_APP_ID"
+  };
+  const ADMIN_EMAILS = ["youremail@example.com"]; // EDIT ME
+
+  const POINTS_PER_ANIMAL = 4;
+  const STARTER_DECK_ID = "starter";
+
+/* ================================================================
+   2. RARITY TIERS
+   ================================================================
+   `power` is each card's contribution to Fight Mode Collection
+   Power — each tier is worth 0.5 more than the one below it.
+   ================================================================ */
+  const RARITY = {
+    common:{label:"Common",short:"C",power:0.5}, uncommon:{label:"Uncommon",short:"UC",power:1.0},
+    rare:{label:"Rare",short:"R",power:1.5}, sr:{label:"Super Rare",short:"SR",power:2.0},
+    ur:{label:"Ultra Rare",short:"UR",power:2.5}, epic:{label:"Epic",short:"EPIC",power:3.0},
+    limited:{label:"Limited Edition",short:"LE",power:3.5}, event:{label:"Event-Only",short:"EV",power:4.0}
+  };
+
+/* ================================================================
+   3. STARTER DECK — seeded automatically the first time the app
+      runs. Every new account starts here. Feel free to edit this
+      list too; it works the same as a Pro-made deck.
+   ================================================================ */
+  const STARTER_ANIMALS = [
+    { id:"katze", word:"die Katze", translation:"cat",    lang:"de-DE", body:"mammal", color:"#e08a3c", rarity:"common" },
+    { id:"hund",  word:"der Hund",  translation:"dog",    lang:"de-DE", body:"mammal", color:"#8a5a34", rarity:"common" },
+    { id:"maus",  word:"die Maus",  translation:"mouse",  lang:"de-DE", body:"mammal", color:"#9d9d9d", rarity:"common" },
+    { id:"vogel", word:"der Vogel", translation:"bird",   lang:"de-DE", body:"bird",   color:"#4a90c4", rarity:"common" },
+    { id:"fisch", word:"der Fisch", translation:"fish",   lang:"de-DE", body:"fish",   color:"#3aa6a0", rarity:"common" },
+    { id:"schaf", word:"das Schaf", translation:"sheep",  lang:"de-DE", body:"mammal", color:"#e9e2cf", rarity:"common" },
+    { id:"kuh",   word:"die Kuh",   translation:"cow",    lang:"de-DE", body:"mammal", color:"#4a4a4a", rarity:"common" },
+    { id:"ente",  word:"die Ente",  translation:"duck",   lang:"de-DE", body:"bird",   color:"#f2c14e", rarity:"common" },
+    { id:"hase",  word:"der Hase",  translation:"rabbit", lang:"de-DE", body:"mammal", color:"#d8d3c4", rarity:"common" },
+    { id:"pferd",  word:"das Pferd",  translation:"horse", lang:"de-DE", body:"mammal", color:"#a86b3c", rarity:"uncommon" },
+    { id:"ziege",  word:"die Ziege",  translation:"goat",  lang:"de-DE", body:"mammal", color:"#a89f8a", rarity:"uncommon" },
+    { id:"schwein",word:"das Schwein",translation:"pig",   lang:"de-DE", body:"mammal", color:"#e8a0a0", rarity:"uncommon" },
+    { id:"baer",  word:"der Bär",   translation:"bear", lang:"de-DE", body:"mammal", color:"#6b4423", rarity:"rare" },
+    { id:"wolf",  word:"der Wolf",  translation:"wolf", lang:"de-DE", body:"mammal", color:"#6b6f76", rarity:"rare" },
+    { id:"fuchs", word:"der Fuchs", translation:"fox",  lang:"de-DE", body:"mammal", color:"#c9622a", rarity:"rare" },
+    { id:"loewe", word:"der Löwe",  translation:"lion",  lang:"de-DE", body:"mammal", color:"#d4a017", rarity:"sr" },
+    { id:"tiger", word:"der Tiger", translation:"tiger", lang:"de-DE", body:"mammal", color:"#e07b39", rarity:"sr" },
+    { id:"elefant", word:"der Elefant", translation:"elephant", lang:"de-DE", body:"mammal", color:"#9a9a9a", rarity:"ur" },
+    { id:"panda", word:"der Panda", translation:"panda", lang:"de-DE", body:"mammal", color:"#2b2b2b", rarity:"epic" },
+    { id:"einhorn", word:"das Einhorn", translation:"unicorn", lang:"de-DE", body:"mammal", color:"#e8b8e8", rarity:"limited" },
+    { id:"drache", word:"der Drache", translation:"dragon", lang:"de-DE", body:"mammal", color:"#3f7a4a", rarity:"event" }
+  ];
+
+/* ================================================================
+   4. FIREBASE INIT
+   ================================================================ */
+  const FIREBASE_READY = !FIREBASE_CONFIG.apiKey.includes("PASTE");
+  let auth, db;
+  if(FIREBASE_READY){
+    firebase.initializeApp(FIREBASE_CONFIG);
+    auth = firebase.auth();
+    db = firebase.firestore();
+  }
+
+  let currentUser = null;     // firebase auth user
+  let profile = null;         // { uid, name, email, role, activeDeckId }
+  let currentDeck = null;     // { id, title, ownerName, ownerUid, public, animals }
+  let collectedSet = new Set();
+
+/* ================================================================
+   5. PIXEL SPRITES
+   ================================================================ */
+  const SPRITES = {
+    mammal:["......##.##.","......#####.",".#########..","###########.","###########.","###########.","#.#.....#.#.","#.#.....#.#."],
+    bird:["....##....","...####...","..######..",".########.","..######..","...##.##..","...##.##.."],
+    fish:[".....####...","...########.","..##########","..##########","...########.",".....####..."]
+  };
+  const EYE = {mammal:[9,2], bird:[7,2], fish:[9,2]};
+  function drawSprite(ctx, animal, px, flip){
+    const grid = SPRITES[animal.body] || SPRITES.mammal;
+    const w = grid[0].length, h = grid.length;
+    ctx.canvas.width = w*px; ctx.canvas.height = h*px;
+    ctx.save();
+    if(flip){ ctx.translate(w*px,0); ctx.scale(-1,1); }
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(grid[y][x]==="#"){ ctx.fillStyle=animal.color; ctx.fillRect(x*px,y*px,px,px); }
+    if(animal.body==="fish"){ ctx.fillStyle=animal.color; ctx.fillRect(-1*px,1*px,px,4*px); }
+    const [ex,ey]=EYE[animal.body]||EYE.mammal;
+    ctx.fillStyle="#241c14"; ctx.fillRect(ex*px,ey*px,px,px);
+    ctx.restore();
+  }
+
+/* ================================================================
+   6. AUTH SCREEN
+   ================================================================ */
+  let authMode = "login";
+  const authTitle=document.getElementById("authTitle"), authName=document.getElementById("authName"),
+        authEmail=document.getElementById("authEmail"), authPass=document.getElementById("authPass"),
+        authError=document.getElementById("authError"), authSubmit=document.getElementById("authSubmit"),
+        authToggle=document.getElementById("authToggle");
+
+  authToggle.addEventListener("click", ()=>{
+    authMode = authMode==="login" ? "signup" : "login";
+    authTitle.textContent = authMode==="login" ? "Log in" : "Create your account";
+    authName.style.display = authMode==="signup" ? "block" : "none";
+    authSubmit.textContent = authMode==="login" ? "Log In" : "Sign Up";
+    authToggle.textContent = authMode==="login" ? "New here? Create an account" : "Already have an account? Log in";
+    authError.textContent="";
+  });
+
+  authSubmit.addEventListener("click", async ()=>{
+    authError.textContent="";
+    const email=authEmail.value.trim(), pass=authPass.value;
+    if(!email || !pass){ authError.textContent="Please fill in email and password."; return; }
+    try{
+      if(authMode==="signup"){
+        const name = authName.value.trim();
+        if(!name){ authError.textContent="Please enter your name."; return; }
+        const cred = await auth.createUserWithEmailAndPassword(email, pass);
+        await db.collection("users").doc(cred.user.uid).set({
+          name, email, role:"normal", activeDeckId:STARTER_DECK_ID
+        });
+      } else {
+        await auth.signInWithEmailAndPassword(email, pass);
+      }
+    }catch(e){
+      authError.textContent = e.message || "Something went wrong.";
+    }
+  });
+
+  document.getElementById("logoutBtn").addEventListener("click", ()=> auth.signOut());
+
+/* ================================================================
+   7. DECK + PROGRESS HELPERS
+   ================================================================ */
+  async function ensureStarterDeck(){
+    const ref = db.collection("decks").doc(STARTER_DECK_ID);
+    const snap = await ref.get();
+    if(!snap.exists){
+      await ref.set({
+        ownerUid:"system", ownerName:"Gameca", title:"Starter Deck — German Animals",
+        public:true, official:true, animals: STARTER_ANIMALS, createdAt: Date.now()
+      });
+    } else if(snap.data().official !== true){
+      await ref.update({ official:true });
+    }
+  }
+
+  function isAdmin(){ return !!(profile && ADMIN_EMAILS.includes(profile.email)); }
+
+  async function loadDeck(deckId){
+    const snap = await db.collection("decks").doc(deckId).get();
+    if(!snap.exists) return null;
+    return { id: snap.id, ...snap.data() };
+  }
+
+  function progressId(uid, deckId){ return uid + "__" + deckId; }
+
+  async function loadProgress(uid, deckId){
+    const snap = await db.collection("progress").doc(progressId(uid,deckId)).get();
+    if(snap.exists) return snap.data();
+    return { uid, name: profile.name, deckId, collected:[], score:0 };
+  }
+
+  async function switchToDeck(deckId){
+    let deck = await loadDeck(deckId);
+    if(!deck){ deck = await loadDeck(STARTER_DECK_ID); deckId = STARTER_DECK_ID; }
+    currentDeck = deck;
+    if(profile.activeDeckId !== deckId){
+      profile.activeDeckId = deckId;
+      await db.collection("users").doc(profile.uid).update({ activeDeckId: deckId });
+    }
+    const prog = await loadProgress(profile.uid, deckId);
+    collectedSet = new Set(prog.collected || []);
+  }
+
+/* ================================================================
+   8. CARD BOOK + POPUP
+   ================================================================ */
+  const cardGrid = document.getElementById("cardGrid");
+  function renderHome(){
+    document.getElementById("deckTitleLabel").textContent = (currentDeck.official ? "⭐ " : "") + currentDeck.title;
+    document.getElementById("deckOwnerLabel").textContent = "by " + currentDeck.ownerName + (currentDeck.official ? " · Official — counts on leaderboard" : " · Community Deck — doesn't count toward leaderboard");
+    cardGrid.innerHTML = "";
+    (currentDeck.animals||[]).forEach(a=>{
+      const owned = collectedSet.has(a.id);
+      const rarity = RARITY[a.rarity] || RARITY.common;
+      const frame = document.createElement("div");
+      frame.className = "frame rarity-" + a.rarity + (owned ? "" : " dimmed");
+      const badge = document.createElement("span");
+      badge.className="rbadge"; badge.textContent=rarity.short;
+      frame.appendChild(badge);
+      const card = document.createElement("button");
+      card.type="button"; card.className="card"+(owned?"":" locked");
+      if(owned){ const c=document.createElement("canvas"); card.appendChild(c); drawSprite(c.getContext("2d"),a,6,false); }
+      else{ const lock=document.createElement("span"); lock.className="lockmark"; lock.textContent="❔"; card.appendChild(lock); }
+      const word=document.createElement("span"); word.className="word"; word.textContent=owned?a.word:"???";
+      const art=document.createElement("span"); art.className="article"; art.textContent=owned?a.translation:"scan to unlock";
+      card.appendChild(word); card.appendChild(art);
+      if(owned) card.addEventListener("click", ()=>openPopup(a));
+      frame.appendChild(card);
+      cardGrid.appendChild(frame);
+    });
+  }
+
+  const overlay=document.getElementById("overlay");
+  let popupAnimal=null;
+  function openPopup(animal){
+    popupAnimal=animal;
+    drawSprite(document.getElementById("popupCanvas").getContext("2d"),animal,10,false);
+    document.getElementById("popupWord").textContent=animal.word;
+    document.getElementById("popupSub").textContent=animal.translation;
+    document.getElementById("popupRarity").textContent=(RARITY[animal.rarity]||RARITY.common).label;
+    overlay.classList.add("active");
+  }
+  document.getElementById("popupClose").addEventListener("click", ()=>overlay.classList.remove("active"));
+  overlay.addEventListener("click",(e)=>{ if(e.target===overlay) overlay.classList.remove("active"); });
+  document.getElementById("popupHear").addEventListener("click", ()=>{
+    if(!popupAnimal) return;
+    try{ const u=new SpeechSynthesisUtterance(popupAnimal.word); u.lang=popupAnimal.lang||"de-DE"; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}
+  });
+
+/* ================================================================
+   9. CATCH SCREEN
+   ================================================================ */
+  async function handleCatch(animalId, deckIdParam){
+    const deckId = deckIdParam || profile.activeDeckId || STARTER_DECK_ID;
+    await switchToDeck(deckId);
+    const animal = (currentDeck.animals||[]).find(a=>a.id===animalId);
+    if(!animal){ renderHome(); showScreen("home"); return; }
+    const alreadyOwned = collectedSet.has(animalId);
+    if(!alreadyOwned){
+      collectedSet.add(animalId);
+      await db.collection("progress").doc(progressId(profile.uid,deckId)).set({
+        uid: profile.uid, name: profile.name, role: profile.role, deckId,
+        collected: firebase.firestore.FieldValue.arrayUnion(animalId),
+        score: firebase.firestore.FieldValue.increment(POINTS_PER_ANIMAL)
+      }, {merge:true});
+    }
+    drawSprite(document.getElementById("catchCanvas").getContext("2d"),animal,14,false);
+    document.getElementById("catchFrame").className="frame rarity-"+animal.rarity;
+    document.getElementById("catchTitle").textContent = alreadyOwned ? "Nice — you found it again!" : "🎉 You caught it!";
+    document.getElementById("catchWord").textContent = animal.word;
+    const isOfficial = !!currentDeck.official;
+    document.getElementById("catchSub").textContent = alreadyOwned
+      ? "Already in your collection"
+      : "Added to your collection — "+animal.translation;
+    document.getElementById("catchRarity").textContent = (RARITY[animal.rarity]||RARITY.common).label;
+    document.getElementById("catchPoints").textContent = isOfficial
+      ? "Your score on this deck: "+(collectedSet.size*POINTS_PER_ANIMAL)+" points"
+      : "Community deck — doesn't appear in your Zoo or the leaderboard";
+    showScreen("catch");
+  }
+  document.getElementById("catchGoZoo").addEventListener("click", ()=>showScreen("zoo"));
+  document.getElementById("catchGoHome").addEventListener("click", ()=>showScreen("home"));
+
+/* ================================================================
+   10. ZOO
+   ================================================================ */
+  const zooCanvas=document.getElementById("zooCanvas"), zctx=zooCanvas.getContext("2d");
+  const zooCountEl=document.getElementById("zooCount");
+  let zooAnimals=[], zooRAF=null;
+
+  // Shared helper: every animal the current user has ever caught from an
+  // Official deck (deduped), plus how many Official cards exist in total.
+  // Used by both the Zoo and Fight Mode's Collection Power calculation.
+  async function loadOfficialCollection(){
+    const officialSnap = await db.collection("decks").where("official","==",true).get();
+    const officialDeckMap = {};
+    let totalOfficialCards = 0;
+    officialSnap.forEach(d=>{
+      officialDeckMap[d.id] = d.data().animals || [];
+      totalOfficialCards += officialDeckMap[d.id].length;
+    });
+    const progSnap = await db.collection("progress").where("uid","==",profile.uid).get();
+    const seen = new Set();
+    const collectedAnimals = [];
+    progSnap.forEach(d=>{
+      const data = d.data();
+      const deckAnimals = officialDeckMap[data.deckId];
+      if(!deckAnimals) return; // skip progress on decks that aren't official
+      const ids = new Set(data.collected || []);
+      deckAnimals.forEach(a=>{
+        if(ids.has(a.id) && !seen.has(a.id)){ seen.add(a.id); collectedAnimals.push(a); }
+      });
+    });
+    return { animals: collectedAnimals, totalOfficialCards };
+  }
+
+  function collectionPowerOf(animals){
+    return animals.reduce((sum,a)=> sum + ((RARITY[a.rarity]||RARITY.common).power||0), 0);
+  }
+
+  async function setupZoo(){
+    zooCountEl.textContent = "Loading your zoo...";
+    try{
+      const { animals: collectedAnimals, totalOfficialCards } = await loadOfficialCollection();
+      zooAnimals = collectedAnimals.map((a,i)=>({
+        animal:a, x:20+Math.random()*380, y:60+(i%4)*40+Math.random()*10,
+        dir:Math.random()<0.5?1:-1, speed:0.4+Math.random()*0.5, bob:Math.random()*Math.PI*2
+      }));
+      zooCountEl.textContent = collectedAnimals.length
+        ? collectedAnimals.length+" / "+totalOfficialCards+" animals from Official decks · "+(collectedAnimals.length*POINTS_PER_ANIMAL)+" points"
+        : "";
+    }catch(e){
+      zooAnimals = [];
+      zooCountEl.textContent = "Couldn't load your zoo.";
+    }
+  }
+  function drawZooBackground(){
+    zctx.fillStyle="#8ECDDD"; zctx.fillRect(0,0,zooCanvas.width,zooCanvas.height);
+    zctx.fillStyle="#F4B942"; zctx.fillRect(360,20,28,28);
+    zctx.fillStyle="#ffffff"; [[40,30],[70,20],[100,30],[180,45],[210,35]].forEach(([x,y])=>zctx.fillRect(x,y,20,12));
+    zctx.fillStyle="#6FA84B"; zctx.fillRect(0,zooCanvas.height-50,zooCanvas.width,50);
+    zctx.fillStyle="#5C8F3E"; for(let x=0;x<zooCanvas.width;x+=16) zctx.fillRect(x,zooCanvas.height-50,8,6);
+  }
+  function drawEmptyZoo(){
+    drawZooBackground();
+    zctx.fillStyle="rgba(43,36,24,0.85)"; zctx.font="bold 15px Nunito, sans-serif"; zctx.textAlign="center";
+    zctx.fillText("Your zoo is empty.", zooCanvas.width/2, zooCanvas.height/2-8);
+    zctx.fillText("Catch animals from Official decks to fill it up!", zooCanvas.width/2, zooCanvas.height/2+14);
+  }
+  function zooLoop(){
+    if(zooAnimals.length===0){ drawEmptyZoo(); zooRAF=requestAnimationFrame(zooLoop); return; }
+    drawZooBackground();
+    zooAnimals.forEach(z=>{
+      z.x+=z.dir*z.speed; z.bob+=0.08;
+      if(z.x<10||z.x>zooCanvas.width-40) z.dir*=-1;
+      const bobY=Math.sin(z.bob)*3;
+      const tmp=document.createElement("canvas"); const tctx=tmp.getContext("2d");
+      drawSprite(tctx,z.animal,4,z.dir<0);
+      zctx.drawImage(tmp,z.x,z.y+bobY);
+    });
+    zooRAF=requestAnimationFrame(zooLoop);
+  }
+
+/* ================================================================
+   11. RANKING (Collection + Fight, both Official-only)
+   ================================================================ */
+  async function renderBoard(){
+    const boardList=document.getElementById("boardList"), boardStatus=document.getElementById("boardStatus");
+    boardList.innerHTML="";
+    if(!currentDeck.official){
+      boardStatus.textContent = "Ranking only tracks Official decks. \""+currentDeck.title+"\" isn't an Official deck, so it won't appear here — switch to the Starter Deck or another Official deck to compete.";
+      return;
+    }
+    boardStatus.textContent="Loading...";
+    try{
+      const snap = await db.collection("progress").where("deckId","==",currentDeck.id).get();
+      let rows=[]; snap.forEach(d=>rows.push(d.data()));
+      rows = rows.filter(r=> r.role==="normal");
+      rows.sort((a,b)=> (b.score||0) - (a.score||0));
+      boardStatus.textContent = rows.length ? "" : "No scores yet on this deck — be the first!";
+      const medals=["🥇","🥈","🥉"];
+      rows.forEach((entry,i)=>{
+        const li=document.createElement("li");
+        if(entry.uid===profile.uid) li.classList.add("me");
+        const rank=document.createElement("span"); rank.className="rank"; rank.textContent=medals[i]||(i+1);
+        const name=document.createElement("span"); name.className="bname"; name.textContent=entry.name;
+        const score=document.createElement("span"); score.className="bscore";
+        score.textContent = (entry.score||0)+" pts";
+        li.appendChild(rank); li.appendChild(name); li.appendChild(score);
+        boardList.appendChild(li);
+      });
+    }catch(e){ boardStatus.textContent="Couldn't load Ranking."; }
+  }
+
+  async function renderFightBoard(){
+    const list=document.getElementById("fightBoardList"), status=document.getElementById("fightBoardStatus");
+    list.innerHTML=""; status.textContent="Loading...";
+    try{
+      const snap = await db.collection("battleProgress").get();
+      let rows=[]; snap.forEach(d=>rows.push(d.data()));
+      rows = rows.filter(r=> r.role==="normal" && r.won);
+      const byUser = {};
+      rows.forEach(r=>{
+        if(!byUser[r.uid]) byUser[r.uid] = { uid:r.uid, name:r.name, wins:0 };
+        byUser[r.uid].wins++;
+      });
+      let arr = Object.values(byUser);
+      await Promise.all(arr.map(async (u)=>{
+        try{
+          const uSnap = await db.collection("users").doc(u.uid).get();
+          u.bonus = uSnap.exists ? (uSnap.data().battleBonus||0) : 0;
+        }catch(e){ u.bonus = 0; }
+      }));
+      arr.sort((a,b)=> b.wins - a.wins || b.bonus - a.bonus);
+      status.textContent = arr.length ? "" : "No Trial wins yet — be the first to defeat an enemy!";
+      const medals=["🥇","🥈","🥉"];
+      arr.forEach((entry,i)=>{
+        const li=document.createElement("li");
+        if(entry.uid===profile.uid) li.classList.add("me");
+        const rank=document.createElement("span"); rank.className="rank"; rank.textContent=medals[i]||(i+1);
+        const name=document.createElement("span"); name.className="bname"; name.textContent=entry.name;
+        const score=document.createElement("span"); score.className="bscore";
+        score.textContent = entry.wins+" win"+(entry.wins===1?"":"s")+" · "+entry.bonus+" pts";
+        li.appendChild(rank); li.appendChild(name); li.appendChild(score);
+        list.appendChild(li);
+      });
+    }catch(e){ status.textContent="Couldn't load Fight Ranking."; }
+  }
+
+  function showRankTab(which){
+    const collectionView=document.getElementById("collectionRankView"), fightView=document.getElementById("fightRankView");
+    const collBtn=document.getElementById("rankTabCollection"), fightBtn=document.getElementById("rankTabFight");
+    collectionView.style.display = which==="collection" ? "block" : "none";
+    fightView.style.display = which==="fight" ? "block" : "none";
+    collBtn.className = "smallBtn" + (which==="collection" ? "" : " ghost");
+    fightBtn.className = "smallBtn" + (which==="fight" ? "" : " ghost");
+    if(which==="collection") renderBoard(); else renderFightBoard();
+  }
+  document.getElementById("rankTabCollection").addEventListener("click", ()=> showRankTab("collection"));
+  document.getElementById("rankTabFight").addEventListener("click", ()=> showRankTab("fight"));
+
+/* ================================================================
+   11b. FIGHT MODE
+   ================================================================ */
+  const POWER_PER_CORRECT = 1;      // battle power earned per correct quiz answer
+  const BATTLE_WIN_BONUS = 10;      // leaderboard bonus for a student's FIRST Trial win vs a given enemy
+
+  let fightState = null; // { enemy, mode, qIndex, correct, total }
+
+  async function renderFight(){
+    const list=document.getElementById("enemyList"), status=document.getElementById("fightStatus");
+    list.innerHTML=""; status.textContent="Loading enemies...";
+    try{
+      const snap = await db.collection("enemies").get();
+      const enemies=[]; snap.forEach(d=>enemies.push({id:d.id,...d.data()}));
+      status.textContent = enemies.length ? "" : "No enemies have been set up yet — check back soon!";
+      enemies.forEach(enemy=>{
+        const card=document.createElement("div"); card.className="enemyCard";
+        const c=document.createElement("canvas"); card.appendChild(c);
+        drawSprite(c.getContext("2d"), {body:enemy.body,color:enemy.color}, 5, true);
+        const info=document.createElement("div"); info.className="enemyInfo";
+        const name=document.createElement("div"); name.className="ename"; name.textContent=enemy.name;
+        const hp=document.createElement("div"); hp.className="ehp"; hp.textContent="HP: "+enemy.hp+" · "+(enemy.questions||[]).length+" questions";
+        info.appendChild(name); info.appendChild(hp);
+        const btns=document.createElement("div"); btns.className="rowBtns"; btns.style.flexDirection="column";
+        const practiceBtn=document.createElement("button"); practiceBtn.className="smallBtn ghost"; practiceBtn.textContent="Practice";
+        practiceBtn.addEventListener("click", ()=> beginBattle(enemy,"practice"));
+        const trialBtn=document.createElement("button"); trialBtn.className="smallBtn alt"; trialBtn.textContent="Trial";
+        trialBtn.addEventListener("click", ()=> beginBattle(enemy,"trial"));
+        btns.appendChild(practiceBtn); btns.appendChild(trialBtn);
+        info.appendChild(btns);
+        card.appendChild(info);
+        list.appendChild(card);
+      });
+    }catch(e){ status.textContent="Couldn't load Fight Mode."; }
+  }
+
+  function beginBattle(enemy, mode){
+    if(!enemy.questions || enemy.questions.length===0){
+      alert("This enemy has no questions set up yet.");
+      return;
+    }
+    fightState = { enemy, mode, selectedCard:null, qIndex:0, correct:0, total:enemy.questions.length };
+    document.getElementById("cardSelectTitle").textContent =
+      "Choose Your Card — " + (mode==="trial" ? "⚔️ Trial vs " : "🧪 Practice vs ") + enemy.name;
+    showScreen("cardSelect");
+    renderCardSelect();
+  }
+
+  async function renderCardSelect(){
+    const grid=document.getElementById("cardSelectGrid"), status=document.getElementById("cardSelectStatus");
+    const startBtn=document.getElementById("startBattleBtn");
+    grid.innerHTML=""; status.textContent="Loading your cards..."; startBtn.disabled=true;
+    try{
+      const { animals } = await loadOfficialCollection();
+      if(animals.length===0){
+        status.textContent = "You don't have any official cards yet — catch one first, then come back to fight!";
+        return;
+      }
+      status.textContent = "";
+      animals.forEach(a=>{
+        const rarity = RARITY[a.rarity] || RARITY.common;
+        const frame = document.createElement("div");
+        frame.className = "frame rarity-"+a.rarity+" selectable";
+        const badge = document.createElement("span"); badge.className="rbadge"; badge.textContent=rarity.short;
+        frame.appendChild(badge);
+        const card = document.createElement("div"); card.className="card";
+        const c=document.createElement("canvas"); card.appendChild(c);
+        drawSprite(c.getContext("2d"), a, 6, false);
+        const word=document.createElement("span"); word.className="word"; word.textContent=a.word;
+        const power=document.createElement("span"); power.className="cardPowerTag"; power.textContent="Power "+rarity.power.toFixed(1);
+        card.appendChild(word); card.appendChild(power);
+        frame.appendChild(card);
+        frame.addEventListener("click", ()=>{
+          [...grid.children].forEach(f=>f.classList.remove("selected"));
+          frame.classList.add("selected");
+          fightState.selectedCard = a;
+          startBtn.disabled = false;
+        });
+        grid.appendChild(frame);
+      });
+    }catch(e){ status.textContent="Couldn't load your cards."; }
+  }
+
+  document.getElementById("startBattleBtn").addEventListener("click", ()=>{
+    if(!fightState || !fightState.selectedCard) return;
+    document.getElementById("battleQuizTitle").textContent =
+      (fightState.mode==="trial" ? "⚔️ Trial vs " : "🧪 Practice vs ") + fightState.enemy.name;
+    fightState.qIndex=0; fightState.correct=0;
+    showScreen("battleQuiz");
+    renderBattleQuestion();
+  });
+
+  function renderBattleQuestion(){
+    const { enemy, qIndex, total } = fightState;
+    const q = enemy.questions[qIndex];
+    document.getElementById("quizProgress").textContent = "Question "+(qIndex+1)+" / "+total;
+    document.getElementById("quizQuestionText").textContent = q.question;
+    const optWrap = document.getElementById("quizOptions");
+    optWrap.innerHTML = "";
+    (q.options||[]).forEach((optText, idx)=>{
+      const btn=document.createElement("button");
+      btn.className="quizOptBtn"; btn.textContent=optText;
+      btn.addEventListener("click", ()=>{
+        [...optWrap.children].forEach(b=>b.disabled=true);
+        const isRight = idx===q.correctIndex;
+        btn.classList.add(isRight?"correct":"wrong");
+        if(!isRight){
+          const rightBtn = optWrap.children[q.correctIndex];
+          if(rightBtn) rightBtn.classList.add("correct");
+        }
+        if(isRight) fightState.correct++;
+        setTimeout(()=>{
+          fightState.qIndex++;
+          if(fightState.qIndex < fightState.total){
+            renderBattleQuestion();
+          } else {
+            resolveBattle();
+          }
+        }, 700);
+      });
+      optWrap.appendChild(btn);
+    });
+  }
+
+  // Tiny dependency-free sound effects using the Web Audio API.
+  function playBeep(freq, dur, type){
+    try{
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.type = type||"square"; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+dur);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime+dur);
+    }catch(e){}
+  }
+
+  async function resolveBattle(){
+    const { enemy, mode, correct, total, selectedCard } = fightState;
+    const cardRarity = RARITY[selectedCard.rarity] || RARITY.common;
+    const cardPower = cardRarity.power;
+    const quizPower = correct * POWER_PER_CORRECT;
+    const totalPower = cardPower + quizPower;
+    const win = totalPower >= enemy.hp;
+
+    showScreen("battleScene");
+    runBattleAnimation(enemy, selectedCard, win, ()=>{
+      showScreen("battleResult");
+
+      document.getElementById("battleResultTitle").className = win ? "win" : "lose";
+      document.getElementById("battleResultTitle").textContent = win ? "🎉 Victory!" : "💥 Defeated...";
+
+      document.getElementById("resultCardFrame").className = "frame rarity-"+selectedCard.rarity;
+      drawSprite(document.getElementById("resultCardCanvas").getContext("2d"), selectedCard, 8, false);
+      document.getElementById("resultCardWord").textContent = selectedCard.word;
+      document.getElementById("resultCardRarityLabel").textContent = cardRarity.label;
+
+      document.getElementById("battleBreakdown").innerHTML =
+        "Card used: "+selectedCard.word+" ("+cardRarity.label+") — Card Power: "+cardPower.toFixed(1)+"<br>"+
+        "Correct answers: "+correct+" / "+total+" — Quiz Power: +"+quizPower.toFixed(1)+"<br>"+
+        "Your Total Power: "+totalPower.toFixed(1)+" vs "+enemy.name+"'s HP: "+enemy.hp;
+
+      const bonusNote = document.getElementById("battleBonusNote");
+      bonusNote.textContent = "";
+      if(mode==="practice"){
+        bonusNote.textContent = "Practice run — no record saved.";
+      } else {
+        recordTrialResult(enemy, win, totalPower, correct, total).then(awardedBonus=>{
+          bonusNote.textContent = awardedBonus
+            ? "🏆 First win vs "+enemy.name+"! +"+BATTLE_WIN_BONUS+" bonus points on the leaderboard."
+            : "Trial result saved to your battle record.";
+        });
+      }
+    });
+  }
+
+  function runBattleAnimation(enemy, playerCard, win, onDone){
+    const canvas = document.getElementById("battleCanvas");
+    const ctx = canvas.getContext("2d");
+    let frame = 0;
+    const totalFrames = 40;
+    function draw(){
+      ctx.fillStyle = "#2a2a3a"; ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle = "#3a3a52"; ctx.fillRect(0,canvas.height-30,canvas.width,30);
+      const shake = frame < totalFrames-8 ? (Math.random()*6-3) : 0;
+
+      const heroTmp = document.createElement("canvas");
+      drawSprite(heroTmp.getContext("2d"), playerCard, 5, false);
+      ctx.drawImage(heroTmp, 40+shake, canvas.height-70);
+
+      const enemyTmp = document.createElement("canvas");
+      drawSprite(enemyTmp.getContext("2d"), {body:enemy.body, color:enemy.color}, 5, true);
+      ctx.drawImage(enemyTmp, canvas.width-100+shake, canvas.height-70);
+
+      if(frame % 8 === 0 && frame < totalFrames-8) playBeep(220+Math.random()*200, 0.08, "square");
+
+      frame++;
+      if(frame < totalFrames){
+        requestAnimationFrame(draw);
+      } else {
+        playBeep(win?660:180, win?0.35:0.5, win?"triangle":"sawtooth");
+        onDone();
+      }
+    }
+    draw();
+  }
+
+  async function recordTrialResult(enemy, win, totalPower, correct, total){
+    const progId = profile.uid+"__"+enemy.id;
+    const ref = db.collection("battleProgress").doc(progId);
+    const snap = await ref.get();
+    const prev = snap.exists ? snap.data() : { won:false, attempts:0, bestPower:0 };
+    const alreadyWon = !!prev.won;
+    await ref.set({
+      uid:profile.uid, name:profile.name, role:profile.role, enemyId:enemy.id, enemyName:enemy.name,
+      attempts:(prev.attempts||0)+1, won: prev.won||win,
+      bestPower: Math.max(prev.bestPower||0, totalPower),
+      lastResult: win?"win":"loss", lastPower: totalPower, updatedAt: Date.now()
+    });
+    await db.collection("battles").add({
+      uid:profile.uid, name:profile.name, enemyId:enemy.id, enemyName:enemy.name,
+      mode:"trial", result: win?"win":"loss", power: totalPower,
+      quizCorrect: correct, quizTotal: total, timestamp: Date.now()
+    });
+    const awardBonus = win && !alreadyWon;
+    if(awardBonus){
+      await db.collection("users").doc(profile.uid).update({
+        battleBonus: firebase.firestore.FieldValue.increment(BATTLE_WIN_BONUS)
+      });
+    }
+    return awardBonus;
+  }
+
+  document.getElementById("battleDoneBtn").addEventListener("click", ()=> showScreen("fight"));
+
+/* ================================================================
+   11c. ADMIN: MANAGE ENEMIES
+   ================================================================ */
+  async function renderEnemies(){
+    const list=document.getElementById("enemiesList");
+    list.innerHTML="Loading...";
+    try{
+      const snap = await db.collection("enemies").get();
+      list.innerHTML="";
+      snap.forEach(d=>{
+        const enemy={id:d.id,...d.data()};
+        const card=document.createElement("div"); card.className="deckCard";
+        const title=document.createElement("div"); title.className="dtitle"; title.textContent=enemy.name;
+        const meta=document.createElement("div"); meta.className="dmeta";
+        meta.textContent = "HP "+enemy.hp+" · "+(enemy.questions||[]).length+" questions";
+        const btns=document.createElement("div"); btns.className="rowBtns";
+        const editBtn=document.createElement("button"); editBtn.className="smallBtn"; editBtn.textContent="Edit";
+        editBtn.addEventListener("click", ()=> openEnemyEditor(enemy));
+        const delBtn=document.createElement("button"); delBtn.className="smallBtn danger"; delBtn.textContent="Delete";
+        delBtn.addEventListener("click", async ()=>{
+          if(!confirm("Delete "+enemy.name+"? This can't be undone.")) return;
+          await db.collection("enemies").doc(enemy.id).delete();
+          renderEnemies();
+        });
+        btns.appendChild(editBtn); btns.appendChild(delBtn);
+        card.appendChild(title); card.appendChild(meta); card.appendChild(btns);
+        list.appendChild(card);
+      });
+    }catch(e){ list.textContent="Couldn't load enemies."; }
+  }
+  document.getElementById("newEnemyBtn").addEventListener("click", ()=> openEnemyEditor(null));
+
+  let editingEnemyId=null;
+  function blankQuestionRow(){ return { question:"", options:["","",""], correctIndex:0 }; }
+  function openEnemyEditor(enemy){
+    editingEnemyId = enemy ? enemy.id : null;
+    document.getElementById("enemyEditorTitleLabel").textContent = enemy ? "Edit Enemy" : "New Enemy";
+    document.getElementById("editEnemyName").value = enemy ? enemy.name : "";
+    document.getElementById("editEnemyHp").value = enemy ? enemy.hp : "";
+    document.getElementById("editEnemyBody").value = enemy ? enemy.body : "mammal";
+    document.getElementById("editEnemyColor").value = enemy ? enemy.color : "#8a2be2";
+    const container = document.getElementById("enemyQuestions");
+    container.innerHTML = "";
+    const qs = enemy && enemy.questions && enemy.questions.length ? enemy.questions : [blankQuestionRow()];
+    qs.forEach(q=> addQuestionRow(q));
+    showScreen("enemyEditor");
+  }
+  function addQuestionRow(q){
+    const row=document.createElement("div"); row.className="qRow";
+    row.innerHTML =
+      '<button type="button" class="removeRow">✕</button>'+
+      '<input class="qtext" placeholder="Question text">'+
+      '<div class="optGrid">'+
+        '<input class="opt0" placeholder="Option 1">'+
+        '<input class="opt1" placeholder="Option 2">'+
+        '<input class="opt2" placeholder="Option 3">'+
+      '</div>'+
+      '<select class="correctSel"><option value="0">Correct: Option 1</option><option value="1">Correct: Option 2</option><option value="2">Correct: Option 3</option></select>';
+    row.querySelector(".qtext").value = q.question||"";
+    row.querySelector(".opt0").value = (q.options&&q.options[0])||"";
+    row.querySelector(".opt1").value = (q.options&&q.options[1])||"";
+    row.querySelector(".opt2").value = (q.options&&q.options[2])||"";
+    row.querySelector(".correctSel").value = q.correctIndex||0;
+    row.querySelector(".removeRow").addEventListener("click", ()=> row.remove());
+    document.getElementById("enemyQuestions").appendChild(row);
+  }
+  document.getElementById("addQuestionRowBtn").addEventListener("click", ()=> addQuestionRow(blankQuestionRow()));
+  document.getElementById("cancelEnemyBtn").addEventListener("click", ()=> showScreen("enemies"));
+
+  document.getElementById("saveEnemyBtn").addEventListener("click", async ()=>{
+    const name = document.getElementById("editEnemyName").value.trim();
+    const hp = parseFloat(document.getElementById("editEnemyHp").value);
+    const body = document.getElementById("editEnemyBody").value;
+    const color = document.getElementById("editEnemyColor").value;
+    if(!name || isNaN(hp)){ alert("Please enter a name and HP."); return; }
+    const rows=[...document.querySelectorAll(".qRow")];
+    const questions=[];
+    for(const row of rows){
+      const question = row.querySelector(".qtext").value.trim();
+      const options = [row.querySelector(".opt0").value.trim(), row.querySelector(".opt1").value.trim(), row.querySelector(".opt2").value.trim()];
+      if(!question || options.some(o=>!o)) continue;
+      questions.push({ question, options, correctIndex: parseInt(row.querySelector(".correctSel").value,10) });
+    }
+    if(questions.length===0){ alert("Add at least one complete question."); return; }
+    if(editingEnemyId){
+      await db.collection("enemies").doc(editingEnemyId).update({ name, hp, body, color, questions });
+    } else {
+      await db.collection("enemies").add({ name, hp, body, color, questions, createdAt: Date.now() });
+    }
+    showScreen("enemies");
+  });
+
+/* ================================================================
+   12. COMMUNITY BOARD
+   ================================================================ */
+  async function renderCommunity(){
+    const list=document.getElementById("communityList"), status=document.getElementById("communityStatus");
+    list.innerHTML=""; status.textContent="Loading...";
+    try{
+      const snap = await db.collection("decks").where("public","==",true).get();
+      const decks=[]; snap.forEach(d=>decks.push({id:d.id,...d.data()}));
+      status.textContent = decks.length ? "" : "No public decks yet.";
+      decks.forEach(deck=>{
+        const card=document.createElement("div"); card.className="deckCard";
+        const title=document.createElement("div"); title.className="dtitle"; title.textContent=deck.title;
+        const meta=document.createElement("div"); meta.className="dmeta";
+        meta.textContent = (deck.official?"⭐ Official · ":"")+"by "+deck.ownerName+" · "+((deck.animals||[]).length)+" cards";
+        const btns=document.createElement("div"); btns.className="rowBtns";
+        const playBtn=document.createElement("button"); playBtn.className="smallBtn"; playBtn.textContent="▶ Play this deck";
+        playBtn.addEventListener("click", async ()=>{ await switchToDeck(deck.id); showScreen("home"); });
+        btns.appendChild(playBtn);
+        if(profile.role==="pro" || isAdmin()){
+          const cloneBtn=document.createElement("button"); cloneBtn.className="smallBtn alt"; cloneBtn.textContent="⎘ Clone to My Decks";
+          cloneBtn.addEventListener("click", async ()=>{
+            await db.collection("decks").add({
+              ownerUid:profile.uid, ownerName:profile.name, title:deck.title+" (copy)",
+              public:false, animals:deck.animals||[], createdAt:Date.now()
+            });
+            cloneBtn.textContent="Cloned ✓"; cloneBtn.disabled=true;
+          });
+          btns.appendChild(cloneBtn);
+        }
+        card.appendChild(title); card.appendChild(meta); card.appendChild(btns);
+        list.appendChild(card);
+      });
+    }catch(e){ status.textContent="Couldn't load community decks."; }
+  }
+
+/* ================================================================
+   13. MY DECKS (pro) + EDITOR + LINKS
+   ================================================================ */
+  async function renderMyDecks(){
+    const list=document.getElementById("myDecksList"), status=document.getElementById("myDecksStatus");
+    list.innerHTML=""; status.textContent="Loading...";
+    try{
+      const snap = await db.collection("decks").where("ownerUid","==",profile.uid).get();
+      const decks=[]; snap.forEach(d=>decks.push({id:d.id,...d.data()}));
+      status.textContent = decks.length ? "" : "You haven't made a deck yet — tap + New Deck below.";
+      decks.forEach(deck=>{
+        const card=document.createElement("div"); card.className="deckCard";
+        const title=document.createElement("div"); title.className="dtitle"; title.textContent=deck.title;
+        const meta=document.createElement("div"); meta.className="dmeta";
+        meta.textContent = (deck.official?"⭐ Official · ":"")+(deck.public?"🌐 Public":"🔒 Private")+" · "+((deck.animals||[]).length)+" cards";
+        const btns=document.createElement("div"); btns.className="rowBtns";
+
+        const editBtn=document.createElement("button"); editBtn.className="smallBtn"; editBtn.textContent="Edit";
+        editBtn.addEventListener("click", ()=>openEditor(deck));
+
+        const activeBtn=document.createElement("button"); activeBtn.className="smallBtn alt"; activeBtn.textContent="Set Active";
+        activeBtn.addEventListener("click", async ()=>{ await switchToDeck(deck.id); showScreen("home"); });
+
+        const linksBtn=document.createElement("button"); linksBtn.className="smallBtn ghost"; linksBtn.textContent="Trigger Links";
+        linksBtn.addEventListener("click", ()=>openLinks(deck));
+
+        const delBtn=document.createElement("button"); delBtn.className="smallBtn danger"; delBtn.textContent="Delete";
+        delBtn.addEventListener("click", async ()=>{
+          if(!confirm("Delete "+deck.title+"? This can't be undone.")) return;
+          await db.collection("decks").doc(deck.id).delete();
+          renderMyDecks();
+        });
+
+        btns.appendChild(editBtn); btns.appendChild(activeBtn); btns.appendChild(linksBtn); btns.appendChild(delBtn);
+        card.appendChild(title); card.appendChild(meta); card.appendChild(btns);
+        list.appendChild(card);
+      });
+    }catch(e){ status.textContent="Couldn't load your decks."; }
+  }
+  document.getElementById("newDeckBtn").addEventListener("click", ()=>openEditor(null));
+
+  let editingDeckId=null;
+  let editingDeckOfficialOriginal=false;
+  function blankCardRow(){
+    return { id:"", word:"", translation:"", lang:"de-DE", body:"mammal", color:"#8a5a34", rarity:"common" };
+  }
+  function openEditor(deck){
+    editingDeckId = deck ? deck.id : null;
+    editingDeckOfficialOriginal = deck ? !!deck.official : false;
+    document.getElementById("editorTitleLabel").textContent = deck ? "Edit Deck" : "New Deck";
+    document.getElementById("editDeckTitle").value = deck ? deck.title : "";
+    document.getElementById("editDeckPublic").checked = deck ? !!deck.public : false;
+    const officialRow = document.getElementById("editOfficialRow");
+    officialRow.style.display = isAdmin() ? "flex" : "none";
+    document.getElementById("editDeckOfficial").checked = editingDeckOfficialOriginal;
+    const container=document.getElementById("editorCards");
+    container.innerHTML="";
+    const rows = deck && deck.animals && deck.animals.length ? deck.animals : [blankCardRow()];
+    rows.forEach(a=>addCardRow(a));
+    showScreen("editor");
+  }
+  function addCardRow(data){
+    const row=document.createElement("div"); row.className="cardRow";
+    row.innerHTML =
+      '<button type="button" class="removeRow">✕</button>'+
+      '<input class="f-id" placeholder="id (e.g. katze)" value="'+(data.id||"")+'">'+
+      '<input class="f-word" placeholder="Word (e.g. die Katze)" value="'+(data.word||"")+'">'+
+      '<input class="f-translation" placeholder="Translation (e.g. cat)" value="'+(data.translation||"")+'">'+
+      '<input class="f-lang" placeholder="Lang (e.g. de-DE)" value="'+(data.lang||"de-DE")+'">'+
+      '<select class="f-body"><option value="mammal">mammal</option><option value="bird">bird</option><option value="fish">fish</option></select>'+
+      '<input class="f-color" type="color" value="'+(data.color||"#8a5a34")+'">'+
+      '<select class="f-rarity fullspan"></select>';
+    row.querySelector(".f-body").value = data.body||"mammal";
+    const rSel = row.querySelector(".f-rarity");
+    Object.keys(RARITY).forEach(k=>{
+      const opt=document.createElement("option"); opt.value=k; opt.textContent=RARITY[k].label;
+      rSel.appendChild(opt);
+    });
+    rSel.value = data.rarity || "common";
+    row.querySelector(".removeRow").addEventListener("click", ()=> row.remove());
+    document.getElementById("editorCards").appendChild(row);
+  }
+  document.getElementById("addCardRowBtn").addEventListener("click", ()=> addCardRow(blankCardRow()));
+  document.getElementById("cancelEditBtn").addEventListener("click", ()=> showScreen("myDecks"));
+
+  document.getElementById("saveDeckBtn").addEventListener("click", async ()=>{
+    const title=document.getElementById("editDeckTitle").value.trim();
+    const isPublic=document.getElementById("editDeckPublic").checked;
+    if(!title){ alert("Please give your deck a title."); return; }
+    const rows=[...document.querySelectorAll(".cardRow")];
+    const animals=[];
+    const seenIds=new Set();
+    for(const row of rows){
+      const id=row.querySelector(".f-id").value.trim();
+      const word=row.querySelector(".f-word").value.trim();
+      const translation=row.querySelector(".f-translation").value.trim();
+      if(!id || !word || !translation) continue;
+      if(seenIds.has(id)){ alert("Each card needs a unique id — "+id+" is used twice."); return; }
+      seenIds.add(id);
+      animals.push({
+        id, word, translation,
+        lang: row.querySelector(".f-lang").value.trim() || "de-DE",
+        body: row.querySelector(".f-body").value,
+        color: row.querySelector(".f-color").value,
+        rarity: row.querySelector(".f-rarity").value
+      });
+    }
+    if(animals.length===0){ alert("Add at least one complete card (id, word, translation)."); return; }
+    const officialVal = isAdmin() ? document.getElementById("editDeckOfficial").checked : editingDeckOfficialOriginal;
+
+    if(editingDeckId){
+      await db.collection("decks").doc(editingDeckId).update({ title, public:isPublic, official:officialVal, animals });
+    } else {
+      await db.collection("decks").add({
+        ownerUid:profile.uid, ownerName:profile.name, title, public:isPublic, official:officialVal, animals, createdAt:Date.now()
+      });
+    }
+    showScreen("myDecks");
+  });
+
+  function openLinks(deck){
+    const list=document.getElementById("linksList");
+    list.innerHTML="";
+    const base = window.location.origin + window.location.pathname;
+    (deck.animals||[]).forEach(a=>{
+      const url = base + "?animal=" + encodeURIComponent(a.id) + "&collect=1&deck=" + encodeURIComponent(deck.id);
+      const row=document.createElement("div"); row.className="linkRow";
+      const label=document.createElement("span"); label.textContent=a.word+": "; label.style.fontWeight="800";
+      const input=document.createElement("input"); input.readOnly=true; input.value=url;
+      const copyBtn=document.createElement("button"); copyBtn.className="smallBtn"; copyBtn.textContent="Copy";
+      copyBtn.addEventListener("click", ()=>{
+        navigator.clipboard.writeText(url).then(()=>{ copyBtn.textContent="Copied ✓"; setTimeout(()=>copyBtn.textContent="Copy",1500); });
+      });
+      row.appendChild(label); row.appendChild(input); row.appendChild(copyBtn);
+      list.appendChild(row);
+    });
+    showScreen("links");
+  }
+  document.getElementById("backFromLinks").addEventListener("click", ()=> showScreen("myDecks"));
+
+/* ================================================================
+   14. ADMIN
+   ================================================================ */
+  async function renderAdmin(){
+    const list=document.getElementById("adminList");
+    list.innerHTML="Loading...";
+    try{
+      const snap = await db.collection("users").get();
+      list.innerHTML="";
+      snap.forEach(d=>{
+        const u=d.data(); const uid=d.id;
+        const row=document.createElement("div"); row.className="userRow";
+        const name=document.createElement("span"); name.className="uname"; name.textContent=u.name+" ("+u.email+")";
+        const tag=document.createElement("span"); tag.className="roleTag"+(u.role==="pro"?" pro":""); tag.textContent=u.role||"normal";
+        const btn=document.createElement("button"); btn.className="smallBtn"; btn.textContent = u.role==="pro" ? "Make Normal" : "Make Pro";
+        btn.addEventListener("click", async ()=>{
+          const newRole = u.role==="pro" ? "normal" : "pro";
+          await db.collection("users").doc(uid).update({role:newRole});
+          renderAdmin();
+          if(uid===profile.uid){ profile.role=newRole; updateNavVisibility(); }
+        });
+        row.appendChild(name); row.appendChild(tag); row.appendChild(btn);
+        list.appendChild(row);
+      });
+    }catch(e){ list.textContent="Couldn't load accounts."; }
+  }
+
+/* ================================================================
+   14b. NOTICES
+   ================================================================
+   Visible to everyone. Only admin (ADMIN_EMAILS) can post or delete.
+   Media is a pasted link, not an upload — no file storage needed:
+     - Image: any direct image URL (ends in .jpg/.png/etc, or an
+       image host's direct link)
+     - Video: a direct .mp4 link
+     - YouTube: any normal youtube.com/watch?v=... or youtu.be/... link
+   ================================================================ */
+  const NOTICES_SEEN_KEY = "gameca_notices_seen";
+
+  function youtubeEmbedUrl(url){
+    const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([\w-]{6,})/);
+    return m ? "https://www.youtube.com/embed/"+m[1] : null;
+  }
+
+  async function checkNoticesBadge(){
+    try{
+      const snap = await db.collection("notices").get();
+      let latest = 0;
+      snap.forEach(d=>{ const t=d.data().createdAt||0; if(t>latest) latest=t; });
+      const seen = parseInt(localStorage.getItem(NOTICES_SEEN_KEY)||"0",10);
+      document.getElementById("tabNotices").classList.toggle("hasUnread", latest>seen);
+    }catch(e){}
+  }
+
+  async function renderNotices(){
+    const list=document.getElementById("noticesList"), status=document.getElementById("noticesStatus");
+    list.innerHTML=""; status.textContent="Loading...";
+    document.getElementById("newNoticeBtn").classList.toggle("hidden", !isAdmin());
+
+    let latestTimestamp = 0;
+    try{
+      const snap = await db.collection("notices").get();
+      const notices=[]; snap.forEach(d=>notices.push({id:d.id,...d.data()}));
+      notices.sort((a,b)=> (b.createdAt||0)-(a.createdAt||0));
+      notices.forEach(n=>{ if((n.createdAt||0)>latestTimestamp) latestTimestamp=n.createdAt; });
+      status.textContent = notices.length ? "" : "No notices yet.";
+      notices.forEach(n=>{
+        const card=document.createElement("div"); card.className="noticeCard";
+        const title=document.createElement("div"); title.className="ntitle"; title.textContent=n.title;
+        const meta=document.createElement("div"); meta.className="nmeta";
+        meta.textContent = (n.authorName||"Gameca") + " · " + new Date(n.createdAt||Date.now()).toLocaleDateString();
+        card.appendChild(title); card.appendChild(meta);
+
+        if(n.mediaType==="image" && n.mediaUrl){
+          const img=document.createElement("img"); img.src=n.mediaUrl; img.alt=n.title;
+          card.appendChild(img);
+        } else if(n.mediaType==="video" && n.mediaUrl){
+          const vid=document.createElement("video"); vid.src=n.mediaUrl; vid.controls=true;
+          card.appendChild(vid);
+        } else if(n.mediaType==="youtube" && n.mediaUrl){
+          const embed = youtubeEmbedUrl(n.mediaUrl);
+          if(embed){ const iframe=document.createElement("iframe"); iframe.src=embed; iframe.allowFullscreen=true; card.appendChild(iframe); }
+        }
+
+        const message=document.createElement("div"); message.className="nmessage"; message.textContent=n.message||"";
+        card.appendChild(message);
+
+        if(isAdmin()){
+          const delBtn=document.createElement("button"); delBtn.className="smallBtn danger"; delBtn.textContent="Delete";
+          delBtn.addEventListener("click", async ()=>{
+            if(!confirm("Delete notice \""+n.title+"\"?")) return;
+            await db.collection("notices").doc(n.id).delete();
+            renderNotices();
+          });
+          card.appendChild(delBtn);
+        }
+        list.appendChild(card);
+      });
+    }catch(e){ status.textContent="Couldn't load notices."; }
+
+    localStorage.setItem(NOTICES_SEEN_KEY, String(latestTimestamp));
+    document.getElementById("tabNotices").classList.remove("hasUnread");
+  }
+
+  document.getElementById("newNoticeBtn").addEventListener("click", ()=>{
+    document.getElementById("editNoticeTitle").value = "";
+    document.getElementById("editNoticeMessage").value = "";
+    document.getElementById("editNoticeMediaType").value = "none";
+    document.getElementById("editNoticeMediaUrl").value = "";
+    showScreen("noticeEditor");
+  });
+  document.getElementById("cancelNoticeBtn").addEventListener("click", ()=> showScreen("notices"));
+
+  document.getElementById("saveNoticeBtn").addEventListener("click", async ()=>{
+    const title = document.getElementById("editNoticeTitle").value.trim();
+    const message = document.getElementById("editNoticeMessage").value.trim();
+    const mediaType = document.getElementById("editNoticeMediaType").value;
+    const mediaUrl = document.getElementById("editNoticeMediaUrl").value.trim();
+    if(!title || !message){ alert("Please add a title and a message."); return; }
+    if(mediaType==="youtube" && mediaUrl && !youtubeEmbedUrl(mediaUrl)){
+      alert("That doesn't look like a valid YouTube link."); return;
+    }
+    await db.collection("notices").add({
+      title, message, mediaType: mediaUrl ? mediaType : "none", mediaUrl,
+      authorName: profile.name, createdAt: Date.now()
+    });
+    showScreen("notices");
+  });
+
+/* ================================================================
+   15. SCREEN + TAB SWITCHING
+   ================================================================ */
+  const screens = {
+    setup:document.getElementById("setupScreen"), auth:document.getElementById("authScreen"),
+    catch:document.getElementById("catchScreen"), home:document.getElementById("homeScreen"),
+    zoo:document.getElementById("zooScreen"), board:document.getElementById("boardScreen"),
+    community:document.getElementById("communityScreen"), myDecks:document.getElementById("myDecksScreen"),
+    editor:document.getElementById("editorScreen"), links:document.getElementById("linksScreen"),
+    admin:document.getElementById("adminScreen"),
+    fight:document.getElementById("fightScreen"), cardSelect:document.getElementById("cardSelectScreen"),
+    battleQuiz:document.getElementById("battleQuizScreen"),
+    battleScene:document.getElementById("battleSceneScreen"), battleResult:document.getElementById("battleResultScreen"),
+    enemies:document.getElementById("enemiesScreen"),
+    enemyEditor:document.getElementById("enemyEditorScreen"),
+    notices:document.getElementById("noticesScreen"), noticeEditor:document.getElementById("noticeEditorScreen")
+  };
+  const tabHome=document.getElementById("tabHome"), tabNotices=document.getElementById("tabNotices"),
+        tabZoo=document.getElementById("tabZoo"),
+        tabFight=document.getElementById("tabFight"),
+        tabBoard=document.getElementById("tabBoard"), tabCommunity=document.getElementById("tabCommunity"),
+        tabMyDecks=document.getElementById("tabMyDecks"), tabEnemies=document.getElementById("tabEnemies"),
+        tabAdmin=document.getElementById("tabAdmin");
+  const navEl=document.querySelector("nav"), headerSub=document.getElementById("headerSub"),
+        logoutBtn=document.getElementById("logoutBtn");
+
+  function updateNavVisibility(){
+    tabMyDecks.classList.toggle("hidden", !(profile && (profile.role==="pro" || isAdmin())));
+    tabEnemies.classList.toggle("hidden", !isAdmin());
+    tabAdmin.classList.toggle("hidden", !isAdmin());
+  }
+
+  function showScreen(name){
+    Object.values(screens).forEach(s=>s.classList.remove("active"));
+    screens[name].classList.add("active");
+    [tabHome,tabNotices,tabZoo,tabFight,tabBoard,tabCommunity,tabMyDecks,tabEnemies,tabAdmin].forEach(b=>b.classList.remove("active"));
+    const tabMap={home:tabHome,notices:tabNotices,zoo:tabZoo,fight:tabFight,board:tabBoard,community:tabCommunity,myDecks:tabMyDecks,enemies:tabEnemies,admin:tabAdmin};
+    if(tabMap[name]) tabMap[name].classList.add("active");
+    const navHidden = ["setup","auth","catch","editor","links","cardSelect","battleQuiz","battleScene","battleResult","enemyEditor","noticeEditor"].includes(name);
+    navEl.style.display = navHidden ? "none" : "flex";
+    logoutBtn.style.display = (name==="auth"||name==="setup") ? "none" : "inline-block";
+
+    if(zooRAF){ cancelAnimationFrame(zooRAF); zooRAF=null; }
+    if(name==="zoo") { zooAnimals=[]; zooLoop(); setupZoo(); }
+    if(name==="home") renderHome();
+    if(name==="board") showRankTab("collection");
+    if(name==="community") renderCommunity();
+    if(name==="myDecks") renderMyDecks();
+    if(name==="admin") renderAdmin();
+    if(name==="fight") renderFight();
+    if(name==="enemies") renderEnemies();
+    if(name==="notices") renderNotices();
+
+    if(profile) headerSub.textContent = profile.name+" · "+(profile.role==="pro"?"Pro":"Normal")+" · "+(collectedSet.size*POINTS_PER_ANIMAL)+" pts on this deck";
+  }
+  tabHome.addEventListener("click", ()=>showScreen("home"));
+  tabNotices.addEventListener("click", ()=>showScreen("notices"));
+  tabZoo.addEventListener("click", ()=>showScreen("zoo"));
+  tabFight.addEventListener("click", ()=>showScreen("fight"));
+  tabBoard.addEventListener("click", ()=>showScreen("board"));
+  tabCommunity.addEventListener("click", ()=>showScreen("community"));
+  tabMyDecks.addEventListener("click", ()=>showScreen("myDecks"));
+  tabEnemies.addEventListener("click", ()=>showScreen("enemies"));
+  tabAdmin.addEventListener("click", ()=>showScreen("admin"));
+
+/* ================================================================
+   16. STARTUP
+   ================================================================
+   Trigger link format (works from WebAR Studio, Genially, or any
+   tool that lets you set a URL on a button/click action):
+     https://yoursite.com/index.html?animal=katze&collect=1&deck=DECKID
+   (deck= is optional — leave it off to use whatever deck the
+   student currently has active.)
+   ================================================================ */
+  if(!FIREBASE_READY){
+    showScreen("setup");
+  } else {
+    auth.onAuthStateChanged(async (user)=>{
+      currentUser = user;
+      if(!user){ profile=null; updateNavVisibility(); showScreen("auth"); return; }
+      let snap = await db.collection("users").doc(user.uid).get();
+      if(!snap.exists){
+        await db.collection("users").doc(user.uid).set({ name:user.email.split("@")[0], email:user.email, role:"normal", activeDeckId:STARTER_DECK_ID });
+        snap = await db.collection("users").doc(user.uid).get();
+      }
+      profile = { uid:user.uid, ...snap.data() };
+      updateNavVisibility();
+      checkNoticesBadge();
+      await ensureStarterDeck();
+
+      const params = new URLSearchParams(window.location.search);
+      const animalId = params.get("animal");
+      const isCollect = params.get("collect")==="1";
+      const deckParam = params.get("deck");
+
+      if(animalId && isCollect){
+        await handleCatch(animalId, deckParam);
+      } else {
+        await switchToDeck(profile.activeDeckId || STARTER_DECK_ID);
+        showScreen("home");
+      }
+    });
+  }
+</script>
+</body>
+</html>
